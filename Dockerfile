@@ -11,9 +11,11 @@ WORKDIR /app
 COPY pyproject.toml README.md LICENSE /app/
 COPY src /app/src
 
-# The pinned data_lake runtime lists and reads s3:// (R2) objects through the AWS CLI.
+# The pinned data_lake runtime lists and reads s3:// (R2) objects through the AWS CLI. The CLI asks for
+# docutils <= 0.19, which has CVE-2026-144963; it only uses docutils for its help pages and works with the fixed one.
 RUN python -m pip install --no-cache-dir --disable-pip-version-check \
     ".[lake]" "awscli>=1.33,<2" \
+    && python -m pip install --no-cache-dir --disable-pip-version-check --no-deps "docutils>=0.23.1,<1" \
     && useradd --system --uid 10001 --create-home jobdata
 # Image hardening: take Debian security fixes newer than the base tag, then drop the base
 # image's pip (the app runs from its installed environment; pip's vendored urllib3/msgpack/
