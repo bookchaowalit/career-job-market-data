@@ -10,8 +10,8 @@ dependencies = [
 [project.optional-dependencies]
 lake = [
   "duckdb>=1.1.0,<2.0.0",
-  "pyarrow>=14.0.0,<24.0.0",
-  "solo-empire-data-lake[lake] @ https://github.com/bookchaowalit/data-lake-core/archive/b8f8698995a4d4283247bd432d521b337ef8ec94.tar.gz",
+  "pyarrow>=26.0.1,<27.0.0",
+  "solo-empire-data-lake[lake] @ https://github.com/bookchaowalit/data-lake-core/archive/78f39af873a761c961fc4842592bd44e25867da2.tar.gz",
 ]
 
 [dependency-groups]
