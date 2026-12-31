@@ -144,11 +144,12 @@ LakeIngestError = RuntimeError
 def reachable(*, data_lake_uri: Optional[str] = None) -> bool:
     """True when the lake answers and holds at least one object. Lists one key and reads nothing."""
     uri = data_lake_uri or default_data_lake_uri()
-    from data_lake.storage import ObjectStore  # type: ignore  # after _pa(): it may put the runtime on sys.path
+    _pa()  # it may put the lake runtime on sys.path
+    from data_lake.storage import ObjectStore  # type: ignore
 
     store = ObjectStore(uri)
     if store.scheme == "file":
-        return store.root.is_dir() and any(store.root.iterdir())
+        return any(path.is_file() for path in store.root.rglob("*"))
     result = store._run_aws(
         [
             *("s3api", "list-objects-v2", "--bucket", store.bucket, "--prefix", store.prefix),

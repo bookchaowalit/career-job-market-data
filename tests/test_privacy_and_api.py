@@ -208,6 +208,8 @@ class ApiHardeningTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             self.assertFalse(lake.reachable(data_lake_uri=folder))
             (Path(folder) / "bronze").mkdir()
+            self.assertFalse(lake.reachable(data_lake_uri=folder))
+            (Path(folder) / "bronze" / "part").write_bytes(b"x")
             self.assertTrue(lake.reachable(data_lake_uri=folder))
         for code, out, expected in ((0, b"1\n", True), (0, b"0\n", False), (254, b"", False)):
             answer = SimpleNamespace(returncode=code, stdout=out)
