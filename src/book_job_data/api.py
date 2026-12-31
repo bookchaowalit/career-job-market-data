@@ -14,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import _sentry, config
+from . import _sentry, config, lake
 from .lake import load_lineage
 from .privacy import sanitize_record
 from .store import envelope, load_dataset, paginate
@@ -198,6 +198,30 @@ def _authorized(handler: BaseHTTPRequestHandler) -> bool:
     return hmac.compare_digest(supplied, f"Bearer {expected}")
 
 
+class _Readiness:
+    """Whether the lake can be reached. Kept for a few seconds: the address is open and every ask starts a process."""
+
+    def __init__(self, ttl_seconds: float = 10) -> None:
+        self._ttl = ttl_seconds
+        self._lock = threading.Lock()
+        self._until = 0.0
+        self._ready = False
+
+    def __call__(self) -> bool:
+        with self._lock:
+            if time.monotonic() >= self._until:
+                try:
+                    self._ready = lake.reachable()
+                except Exception as exc:  # any failure is "not ready"; the reason stays in the log, by type only
+                    sys.stderr.write(f"readyz: {type(exc).__name__}\n")
+                    self._ready = False
+                self._until = time.monotonic() + self._ttl
+            return self._ready
+
+
+READY = _Readiness()
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "book-job-data-api/0.1"
 
@@ -249,6 +273,10 @@ class Handler(BaseHTTPRequestHandler):
                     items=[], data_status="rate_limited", extra={"error": "rate limit exceeded; retry in a minute"}
                 ),
             )
+        if path == "/readyz":
+            # Can it reach the lake? No sign-in and no details; /healthz stays the cheap one for monitors.
+            ready = READY()
+            return _json_response(self, 200 if ready else 503, {"status": "ready" if ready else "not_ready"})
         if not _authorized(self):
             return _json_response(
                 self,
