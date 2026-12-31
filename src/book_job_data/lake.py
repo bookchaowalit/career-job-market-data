@@ -139,3 +139,23 @@ def landing_object_bytes(raw_key: str, *, data_lake_uri: Optional[str] = None) -
 
 LakeUnavailable = RuntimeError
 LakeIngestError = RuntimeError
+
+
+def reachable(*, data_lake_uri: Optional[str] = None) -> bool:
+    """True when the lake answers and holds at least one object. Lists one key and reads nothing."""
+    uri = data_lake_uri or default_data_lake_uri()
+    _pa()  # it may put the lake runtime on sys.path
+    from data_lake.storage import ObjectStore  # type: ignore
+
+    store = ObjectStore(uri)
+    if store.scheme == "file":
+        return any(path.is_file() for path in store.root.rglob("*"))
+    result = store._run_aws(
+        [
+            *("s3api", "list-objects-v2", "--bucket", store.bucket, "--prefix", store.prefix),
+            *("--max-keys", "1", "--no-paginate", "--query", "KeyCount", "--output", "text"),
+            *("--cli-connect-timeout", "5", "--cli-read-timeout", "5"),
+            *store._aws_args(),
+        ]
+    )
+    return result.returncode == 0 and result.stdout.strip() not in (b"", b"0", b"None")

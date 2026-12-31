@@ -1,14 +1,17 @@
 """PII allowlist/redaction and API hardening (token guard, cache, rate limit)."""
 
 import json
+import tempfile
 import threading
 import time
 import unittest
+import urllib.error
 import urllib.request
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
-from book_job_data import api
+from book_job_data import api, lake
 from book_job_data.ingest import _dataset_for, normalize_rows
 from book_job_data import config
 from book_job_data.privacy import EMAIL_MASK, PHONE_MASK, redact_text, sanitize_record
@@ -165,6 +168,54 @@ class ApiHardeningTests(unittest.TestCase):
         self.assertIsNone(cold["job_postings_history"])
         self.assertIsNone(cold["job_leads_history"])
         self.assertEqual(warm["job_postings_history"], 1)
+
+    def _get(self, path):
+        server = api.Server(("127.0.0.1", 0), api.Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{server.server_address[1]}{path}", timeout=10) as resp:
+                return resp.status, json.load(resp)
+        except urllib.error.HTTPError as error:
+            with error:
+                return error.code, json.load(error)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_readyz_tells_whether_the_lake_answers_without_token_or_reason(self):
+        cases = (
+            ({"return_value": True}, 200, "ready"),
+            ({"return_value": False}, 503, "not_ready"),
+            ({"side_effect": RuntimeError("bucket name")}, 503, "not_ready"),
+        )
+        for result, status, word in cases:
+            with (
+                self.subTest(word=word, result=result),
+                patch.object(api, "READY", api._Readiness()),
+                patch.object(api.lake, "reachable", **result),
+                patch.object(config, "API_READ_TOKEN", "needed-elsewhere"),
+            ):
+                self.assertEqual(self._get("/readyz"), (status, {"status": word}))
+                self.assertEqual(self._get("/healthz")[0], 200)
+
+    def test_readyz_does_not_ask_the_lake_on_every_call(self):
+        ready = api._Readiness(ttl_seconds=60)
+        with patch.object(api.lake, "reachable", return_value=True) as reachable:
+            self.assertTrue(ready() and ready())
+        self.assertEqual(reachable.call_count, 1)
+
+    def test_lake_is_reachable_only_when_it_holds_something(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertFalse(lake.reachable(data_lake_uri=folder))
+            (Path(folder) / "bronze").mkdir()
+            self.assertFalse(lake.reachable(data_lake_uri=folder))
+            (Path(folder) / "bronze" / "part").write_bytes(b"x")
+            self.assertTrue(lake.reachable(data_lake_uri=folder))
+        for code, out, expected in ((0, b"1\n", True), (0, b"0\n", False), (254, b"", False)):
+            answer = SimpleNamespace(returncode=code, stdout=out)
+            with patch("data_lake.storage.ObjectStore._run_aws", return_value=answer) as run:
+                self.assertIs(lake.reachable(data_lake_uri="s3://lake/part"), expected)
+            self.assertIn("--max-keys", run.call_args.args[0])
 
 
 if __name__ == "__main__":
