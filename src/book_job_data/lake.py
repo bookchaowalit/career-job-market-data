@@ -27,14 +27,14 @@ def _use_sibling_runtime() -> None:
 
 def _load_shared():
     try:
-        from data_lake import product_adapter as adapter  # type: ignore
+        from data_lake import product_adapter as adapter
 
         return adapter
     except ModuleNotFoundError:
         pass
     _use_sibling_runtime()
     try:
-        from data_lake import product_adapter as adapter  # type: ignore
+        from data_lake import product_adapter as adapter
     except ModuleNotFoundError as exc:
         raise ModuleNotFoundError(
             "Shared lake runtime is not installed. Run python -m pip install -e .[lake] "

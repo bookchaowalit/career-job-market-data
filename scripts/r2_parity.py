@@ -52,7 +52,7 @@ def main() -> int:
         if (candidate / "data_lake" / "storage.py").is_file():
             sys.path.insert(0, str(candidate))
             break
-    from data_lake.storage import ObjectStore  # type: ignore
+    from data_lake.storage import ObjectStore
 
     keys = ObjectStore(args.data_lake_uri).list_keys()
     print(

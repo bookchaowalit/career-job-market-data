@@ -32,14 +32,14 @@ SILVER_KEY_PATTERN = re.compile(
 
 def _product_store():
     try:
-        from data_lake import product_store  # type: ignore
+        from data_lake import product_store
 
         return product_store
     except ModuleNotFoundError:
         pass
     lake._use_sibling_runtime()
     try:
-        from data_lake import product_store  # type: ignore
+        from data_lake import product_store
     except ModuleNotFoundError as exc:
         raise ModuleNotFoundError(
             "Shared lake runtime is not installed. Run python -m pip install -e .[lake] "
@@ -98,7 +98,7 @@ def _item_from_bronze(row: dict[str, Any], *, history: bool = False, history_idx
 
 
 def _contract():
-    from data_lake.product_adapter import LakeProductContract  # type: ignore
+    from data_lake.product_adapter import LakeProductContract
 
     return LakeProductContract(
         source=config.REPO_NAME,
@@ -121,8 +121,8 @@ class _SilverUnavailable(Exception):
 def _load_silver(dataset: str, uri: str) -> dict[str, Any]:
     """Newest jobs Silver part of ``dataset`` via its Gold pointer (data-lake-pipelines jobs-gold-pointer spec)."""
     product_store = _ps()  # puts a SOLO_DATA_LAKE_ROOT runtime on sys.path before the imports below
-    from data_lake.query import query_parquet  # type: ignore
-    from data_lake.storage import ObjectStore  # type: ignore
+    from data_lake.query import query_parquet
+    from data_lake.storage import ObjectStore
 
     store = ObjectStore(uri)
     keys = [key for key in store.list_keys(SILVER_POINTER_PREFIX) if key.endswith(".json")]
